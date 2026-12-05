@@ -61,6 +61,13 @@ details pre{margin:0;padding:12px;border-top:1px solid var(--line);font:13px/1.5
 .toast.on{opacity:1}
 footer{padding:14px max(3vw,16px);color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
 footer a{color:inherit}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:42px}.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+main.v-src,main.v-out{grid-template-columns:minmax(0,1fr)}main.v-src .out,main.v-out .src{display:none}main.v-out .src{border:0}
+.snips .head{display:flex;align-items:center;justify-content:space-between}
+.snips .tog{min-height:32px;padding:0 8px;border:0;background:none;color:var(--mute);font-size:13px}
+.snips.closed .row{display:none}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.src{border-right:0;border-bottom:1px solid var(--line)}textarea{min-height:300px}}
 textarea,pre,code,.snips .op{font-variant-ligatures:none!important;font-feature-settings:"liga" 0,"calt" 0!important}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -90,12 +97,19 @@ textarea,pre,code,.snips .op{font-variant-ligatures:none!important;font-feature-
       <option value="java-demo">Java : for-each, switch -&gt;, try/catch</option>
     </select>
   </label>
+  <button id="clear" title="Efface le texte de gauche (Ctrl+Z pour annuler)">Vider</button>
+  <div class="seg" role="group" aria-label="Affichage">
+    <button data-v="both" aria-pressed="true" title="Source et diagramme côte à côte">Les deux</button>
+    <button data-v="src" aria-pressed="false" title="Seulement la source, en pleine largeur">Source</button>
+    <button data-v="out" aria-pressed="false" title="Seulement le diagramme, en pleine largeur">Diagramme</button>
+  </div>
   <label class="f" for="decl" id="declLbl"><input type="checkbox" id="decl"> Montrer les déclarations</label>
   <a id="pt" class="btn" href="https://pythontutor.com/visualize.html#mode=edit" target="_blank" rel="noopener">▶ Pas à pas dans Python Tutor</a>
 </div>
-<main>
+<main id="main">
   <section class="src" aria-label="Source">
     <div class="snips" id="snips" role="toolbar" aria-label="Syntaxe du pseudo-code">
+      <div class="head"><span class="lab">Boutons de syntaxe</span><button class="tog" id="snipTog" aria-expanded="true">Replier ▴</button></div>
       <div class="row"><span class="lab">Blocs</span>
         <button data-s="module" title="Nouveau module : ---* Nom … ------">Module</button>
         <button data-s="call" title="Appel d'un module : module(Nom;entrées;sorties)"><code>module()</code></button>
@@ -3072,7 +3086,7 @@ if __name__ == "__main__":
   }
   $('snips').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
   $('snips').addEventListener('click', e => {
-    const btn = e.target.closest('button'); if (!btn) return;
+    const btn = e.target.closest('button'); if (!btn || btn.id === 'snipTog') return;
     if (btn.dataset.s) insertSnippet(SNIP[btn.dataset.s]); else if (btn.dataset.i) insertInline(INL[btn.dataset.i]);
   });
   input.addEventListener('input', later);
@@ -3091,7 +3105,30 @@ if __name__ == "__main__":
   $('copyDA').addEventListener('click', () => last && copy(last.daSrc, 'Source DA copiée'));
   $('copyMM').addEventListener('click', () => last && copy(last.mermaid.map(m => '#### ' + m.name + '\n```mermaid\n' + m.code + '\n```').join('\n\n'), 'Organigramme copié pour Obsidian'));
   const saved = store.get('diag.src');
-  if (saved) { input.value = saved; lang.value = store.get('diag.lang') || 'da'; } else { lang.value = 'da'; input.value = EX['da-printf'].src; }
+  if (saved !== null) { input.value = saved; lang.value = store.get('diag.lang') || 'da'; } else lang.value = 'da';
+  /* vider : passe par execCommand pour que Ctrl+Z puisse annuler */
+  $('clear').addEventListener('click', () => {
+    input.focus(); input.select();
+    if (!document.execCommand || !document.execCommand('delete')) input.value = '';
+    run(); toast('Texte vidé (Ctrl+Z pour annuler)');
+  });
+  /* affichage : les deux côtés, la source seule ou le diagramme seul */
+  const setView = v => {
+    $('main').className = v === 'both' ? '' : 'v-' + v;
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+    store.set('diag.view', v);
+    if (v !== 'src' && $('p-fc').classList.contains('on')) drawFC();
+  };
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+  setView(store.get('diag.view') || 'both');
+  /* boutons de syntaxe repliables */
+  const setSnips = open => {
+    $('snips').classList.toggle('closed', !open);
+    $('snipTog').setAttribute('aria-expanded', open); $('snipTog').textContent = open ? 'Replier ▴' : 'Déplier ▾';
+    store.set('diag.snips', open ? '1' : '0');
+  };
+  $('snipTog').addEventListener('click', () => setSnips($('snips').classList.contains('closed')));
+  setSnips(store.get('diag.snips') !== '0');
   run();
 }
 
